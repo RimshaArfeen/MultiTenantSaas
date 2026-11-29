@@ -72,20 +72,22 @@ model Company {
   users             User[]
   clients           Client[]
   invoices          Invoice[]
+  payments          Payment[]
+  activity          ActivityLog[]
   settings          CompanySettings?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 }
 
 model CompanySettings {
-  id            String    @id @default(auto()) @map("_id") @db.ObjectId
-  companyId     String    @unique @db.ObjectId
-  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  invoicePrefix String    @default("INV-")
-  invoiceNumber Int       @default(1000)
-  paymentTerms  Int       @default(30) // Days
-  timezone      String    @default("UTC")
-  dateFormat    String    @default("MM/DD/YYYY")
+  id            String  @id @default(auto()) @map("_id") @db.ObjectId
+  companyId     String  @unique @db.ObjectId
+  company       Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoicePrefix String  @default("INV-")
+  invoiceNumber Int     @default(1000) // the NEXT number to use
+  paymentTerms  Int     @default(30) // Days
+  timezone      String  @default("UTC")
+  dateFormat    String  @default("MM/DD/YYYY")
 }
 
 model Client {
@@ -130,16 +132,50 @@ model Invoice {
   paymentDate      DateTime?
   paymentMethod    String?
   paymentReference String?
+  sentAt           DateTime?
+  payments         Payment[]
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
   @@unique([companyId, invoiceNumber])
   @@index([companyId, createdAt])
   @@index([companyId, status, dueDate])
+  @@index([companyId, clientId])
   @@index([clientId])
 }
 
-// NextAuth.js models (if using NextAuth)
+model Payment {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  companyId   String   @db.ObjectId
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoiceId   String   @db.ObjectId
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amountMinor BigInt
+  method      String?
+  reference   String?
+  paidAt      DateTime @default(now())
+  createdById String?  @db.ObjectId
+  createdAt   DateTime @default(now())
+
+  @@index([companyId, paidAt])
+  @@index([invoiceId])
+}
+
+model ActivityLog {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  companyId String   @db.ObjectId
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String?  @db.ObjectId
+  action    String // e.g. "invoice.sent"
+  entity    String // e.g. "Invoice"
+  entityId  String
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([companyId, createdAt])
+}
+
+// NextAuth.js models (required by the Prisma adapter)
 model Account {
   id                String  @id @default(auto()) @map("_id") @db.ObjectId
   userId            String  @db.ObjectId
@@ -171,10 +207,10 @@ model Session {
 }
 
 model VerificationToken {
-  id           String   @id @default(auto()) @map("_id") @db.ObjectId
-  identifier   String
-  token        String   @unique
-  expires      DateTime
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  identifier String
+  token      String   @unique
+  expires    DateTime
 
   @@unique([identifier, token])
 }
