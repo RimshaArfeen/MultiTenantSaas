@@ -1,0 +1,180 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum InvoiceStatus {
+  DRAFT
+  PENDING
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum Currency {
+  USD
+  EUR
+  GBP
+  CAD
+  AUD
+  PKR
+}
+
+// A shape for each invoice line. It is saved inside the invoice document.
+type InvoiceItem {
+  description    String
+  quantity       Int
+  unitPriceMinor BigInt // money in the smallest unit: $10.50 = 1050
+  amountMinor    BigInt
+}
+
+model User {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  email         String    @unique
+  name          String?
+  password      String? // hashed password (empty for Google users)
+  image         String?
+  emailVerified DateTime?
+  role          UserRole  @default(MEMBER)
+  companyId     String?   @db.ObjectId
+  company       Company?  @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  accounts      Account[]
+  sessions      Session[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId])
+}
+
+model Company {
+  id                String           @id @default(auto()) @map("_id") @db.ObjectId
+  name              String
+  nameKey           String           @unique // lowercase name, stops "Acme" and "acme"
+  logo              String? // URL only, never base64
+  currency          Currency         @default(USD)
+  country           String?
+  defaultTaxRateBps Int? // 1750 = 17.50%
+  address           String?
+  phone             String?
+  website           String?
+  users             User[]
+  clients           Client[]
+  invoices          Invoice[]
+  settings          CompanySettings?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+}
+
+model CompanySettings {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  companyId     String    @unique @db.ObjectId
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoicePrefix String    @default("INV-")
+  invoiceNumber Int       @default(1000)
+  paymentTerms  Int       @default(30) // Days
+  timezone      String    @default("UTC")
+  dateFormat    String    @default("MM/DD/YYYY")
+}
+
+model Client {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  companyId String    @db.ObjectId
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  email     String
+  phone     String?
+  address   String?
+  taxId     String?
+  website   String?
+  notes     String?
+  invoices  Invoice[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([companyId, email])
+  @@index([companyId, createdAt])
+}
+
+model Invoice {
+  id               String        @id @default(auto()) @map("_id") @db.ObjectId
+  companyId        String        @db.ObjectId
+  company          Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clientId         String        @db.ObjectId
+  client           Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  invoiceNumber    String
+  currency         Currency
+  issueDate        DateTime      @default(now())
+  dueDate          DateTime
+  status           InvoiceStatus @default(DRAFT)
+  items            InvoiceItem[]
+  subtotalMinor    BigInt
+  taxRateBps       Int           @default(0)
+  taxAmountMinor   BigInt
+  totalMinor       BigInt
+  amountPaidMinor  BigInt        @default(0)
+  balanceDueMinor  BigInt
+  notes            String?
+  terms            String?
+  paymentDate      DateTime?
+  paymentMethod    String?
+  paymentReference String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@unique([companyId, invoiceNumber])
+  @@index([companyId, createdAt])
+  @@index([companyId, status, dueDate])
+  @@index([clientId])
+}
+
+// NextAuth.js models (if using NextAuth)
+model Account {
+  id                String  @id @default(auto()) @map("_id") @db.ObjectId
+  userId            String  @db.ObjectId
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.String
+  access_token      String? @db.String
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.String
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  sessionToken String   @unique
+  userId       String   @db.ObjectId
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  identifier   String
+  token        String   @unique
+  expires      DateTime
+
+  @@unique([identifier, token])
+}
