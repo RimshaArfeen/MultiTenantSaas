@@ -1,38 +1,34 @@
 // app/auth/page.tsx
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
-import { signIn as clientSignIn, useSession } from "next-auth/react";
-import { signUpAction, signInAction } from "@/app/actions/auth";
+import React, { useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { signIn as clientSignIn } from "next-auth/react";
+import { signUpAction } from "@/app/actions/auth";
 
 function AuthFormContent() {
      const searchParams = useSearchParams();
-     const router = useRouter();
-     const { data: session, status, update } = useSession();
-     const [mode, setMode] = useState<"signin" | "signup">("signin");
+     // Start in the mode named in the URL: /auth?mode=signup
+     const [mode, setMode] = useState<"signin" | "signup">(
+          searchParams.get("mode") === "signup" ? "signup" : "signin"
+     );
      const [isLoading, setIsLoading] = useState(false);
      const [error, setError] = useState<string | null>(null);
 
-     // Handle mode from URL params
-     useEffect(() => {
-          const modeParam = searchParams.get("mode");
-          if (modeParam === "signup" || modeParam === "signin") {
-               setMode(modeParam);
-          }
-     }, [searchParams]);
+     // Errors that come back from Google sign-in
+     const code = searchParams.get("error");
+     const oauthError =
+          code === "OAuthAccountNotLinked"
+               ? "This email uses a different sign-in method. Please use that one."
+               : code
+                    ? "Sign-in failed. Please try again."
+                    : null;
+     const visibleError = error ?? oauthError;
 
-     // Handle redirect when authenticated
-     useEffect(() => {
-          if (status === "authenticated" && session) {
-               const hasCompany = (session.user as any)?.companyId || (session.user as any)?.hasCompany;
-               if (hasCompany) {
-                    router.push("/dashboard");
-               } else {
-                    router.push("/auth?mode=signup");
-               }
-          }
-     }, [status, session, router]);
+     const switchMode = (next: "signin" | "signup") => {
+          setError(null);
+          setMode(next);
+     };
 
      const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
           e.preventDefault();
@@ -40,75 +36,34 @@ function AuthFormContent() {
           setError(null);
 
           const formData = new FormData(e.currentTarget);
-          const email = formData.get("email") as string;
-          const password = formData.get("password") as string;
 
           try {
-               if (mode === "signin") {
-                    const result = await signInAction(formData);
-
-                    if (result?.error) {
-                         setError(result.error);
-                         setIsLoading(false);
-                         return;
-                    }
-
-                    if (result?.success) {
-                         const res = await clientSignIn("credentials", {
-                              email,
-                              password,
-                              redirect: false,
-                         });
-
-                         if (res?.error) {
-                              setError("Authentication failed");
-                              setIsLoading(false);
-                              return;
-                         }
-
-                         await new Promise(resolve => setTimeout(resolve, 500));
-                         await update();
-
-                         const hasCompany = (session?.user as any)?.companyId || (session?.user as any)?.hasCompany;
-                         router.push(hasCompany ? "/dashboard" : "/auth/setup");
-                         router.refresh();
-                         setIsLoading(false);
-                         return;
-                    }
-               } else {
+               if (mode === "signup") {
                     const result = await signUpAction(formData);
-
                     if (result?.error) {
                          setError(result.error);
-                         setIsLoading(false);
-                         return;
-                    }
-
-                    if (result?.success) {
-                         const res = await clientSignIn("credentials", {
-                              email,
-                              password,
-                              redirect: false,
-                         });
-
-                         if (res?.error) {
-                              setError("Authentication failed after account creation");
-                              setIsLoading(false);
-                              return;
-                         }
-
-                         await new Promise(resolve => setTimeout(resolve, 500));
-                         await update();
-
-                         router.push("/dashboard");
-                         router.refresh();
                          setIsLoading(false);
                          return;
                     }
                }
+
+               const res = await clientSignIn("credentials", {
+                    email: formData.get("email") as string,
+                    password: formData.get("password") as string,
+                    redirect: false,
+               });
+
+               if (!res || res.error) {
+                    setError("Invalid email or password");
+                    setIsLoading(false);
+                    return;
+               }
+
+               // Full page load. proxy.ts sends the user to dashboard or setup.
+               window.location.assign("/dashboard");
           } catch (err) {
                console.error("Submit error:", err);
-               setError("An unexpected error occurred");
+               setError("Something went wrong. Please try again.");
                setIsLoading(false);
           }
      };
@@ -118,11 +73,7 @@ function AuthFormContent() {
           setError(null);
 
           try {
-               const result = await clientSignIn("google");
-               if (result && (result as any).error) {
-                    setError("Google sign-in failed");
-                    setIsLoading(false);
-               }
+               await clientSignIn("google", { callbackUrl: "/dashboard" });
           } catch (err) {
                console.error("Google sign-in error:", err);
                setError("Google sign-in failed");
@@ -147,13 +98,13 @@ function AuthFormContent() {
                               <p className="text-sm text-neutral-500 dark:text-neutral-400">
                                    {mode === "signin"
                                         ? "Enter your credentials to access your dashboard."
-                                        : "Get started with your isolated organizational sandbox today."}
+                                        : "Create your company workspace."}
                               </p>
                          </header>
 
-                         {error && (
+                         {visibleError && (
                               <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800">
-                                   <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                                   <p className="text-sm text-red-600 dark:text-red-400">{visibleError}</p>
                               </div>
                          )}
 
@@ -222,25 +173,17 @@ function AuthFormContent() {
                               </div>
 
                               <div className="space-y-1.5">
-                                   <div className="flex justify-between items-center">
-                                        <label htmlFor="password" className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                                             Password
-                                        </label>
-                                        {mode === "signin" && (
-                                             <button
-                                                  type="button"
-                                                  className="text-xs text-neutral-500 hover:text-[var(--color-foreground)] transition-colors"
-                                             >
-                                                  Forgot?
-                                             </button>
-                                        )}
-                                   </div>
+                                   <label htmlFor="password" className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                                        Password
+                                   </label>
                                    <input
                                         id="password"
                                         name="password"
                                         type="password"
                                         placeholder="••••••••"
                                         required
+                                        minLength={mode === "signup" ? 8 : undefined}
+                                        autoComplete={mode === "signup" ? "new-password" : "current-password"}
                                         disabled={isLoading}
                                         className="w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/50 px-3.5 py-2.5 text-sm outline-hidden focus:border-neutral-900 dark:focus:border-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                    />
@@ -260,7 +203,7 @@ function AuthFormContent() {
                                    <>
                                         New to the platform?{" "}
                                         <button
-                                             onClick={() => setMode("signup")}
+                                             onClick={() => switchMode("signup")}
                                              disabled={isLoading}
                                              className="font-semibold text-neutral-900 dark:text-white underline underline-offset-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
@@ -271,7 +214,7 @@ function AuthFormContent() {
                                    <>
                                         Already have a workspace?{" "}
                                         <button
-                                             onClick={() => setMode("signin")}
+                                             onClick={() => switchMode("signin")}
                                              disabled={isLoading}
                                              className="font-semibold text-neutral-900 dark:text-white underline underline-offset-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
@@ -282,9 +225,6 @@ function AuthFormContent() {
                          </footer>
                     </div>
 
-                    <div className="text-center lg:text-left text-xs text-neutral-400">
-                         By continuing, you agree to our Terms of Service and Privacy Policy.
-                    </div>
                </main>
 
                {/* RIGHT COLUMN: BRAND SHOWCASE */}
@@ -293,8 +233,8 @@ function AuthFormContent() {
                     <div className="w-full max-w-md rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-[var(--color-background)] p-6 shadow-xl space-y-6">
                          <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 pb-4">
                               <div className="space-y-1">
-                                   <span className="text-[10px] font-mono tracking-widest uppercase text-neutral-400">Active Node Matrix</span>
-                                   <h2 className="text-sm font-bold">Multi-Tenant Routing Engine</h2>
+                                   <span className="text-[10px] font-mono tracking-widest uppercase text-neutral-400">How it works</span>
+                                   <h2 className="text-sm font-bold">One workspace per company</h2>
                               </div>
                               <div className="flex gap-1">
                                    <span className="h-1.5 w-1.5 rounded-full bg-neutral-300 dark:bg-neutral-700" />
@@ -307,21 +247,21 @@ function AuthFormContent() {
                               <div className="rounded-xl border border-neutral-200/60 dark:border-neutral-800/60 bg-neutral-50/50 dark:bg-neutral-900/30 p-3 flex items-center justify-between">
                                    <div className="flex items-center gap-3">
                                         <div className="h-2 w-2 rounded-full bg-emerald-500" />
-                                        <span className="text-xs font-mono text-neutral-600 dark:text-neutral-400">tenant_alpha.db.saas</span>
+                                        <span className="text-xs font-mono text-neutral-600 dark:text-neutral-400">Company A workspace</span>
                                    </div>
-                                   <span className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-sm">Isolated</span>
+                                   <span className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-sm">Separate</span>
                               </div>
 
                               <div className="rounded-xl border border-neutral-200/60 dark:border-neutral-800/60 bg-neutral-50/50 dark:bg-neutral-900/30 p-3 flex items-center justify-between opacity-70">
                                    <div className="flex items-center gap-3">
                                         <div className="h-2 w-2 rounded-full bg-blue-500" />
-                                        <span className="text-xs font-mono text-neutral-600 dark:text-neutral-400">tenant_beta.db.saas</span>
+                                        <span className="text-xs font-mono text-neutral-600 dark:text-neutral-400">Company B workspace</span>
                                    </div>
-                                   <span className="text-[10px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-sm">Isolated</span>
+                                   <span className="text-[10px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-sm">Separate</span>
                               </div>
                          </div>
                          <p className="text-xs text-neutral-400 leading-relaxed text-center pt-2">
-                              Every workspace deployment invokes customized routing keys, guaranteeing total logical separation of critical application states natively.
+                              This is an example. All companies share one database, and every record is filtered by company.
                          </p>
                     </div>
                </section>
