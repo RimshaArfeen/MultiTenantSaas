@@ -1,7 +1,7 @@
 // app/dashboard/invoices/page.tsx  (server component: real data)
 import { prisma } from "@/app/lib/prisma";
 import { requireTenant } from "@/app/lib/tenant";
-
+import Link from "next/link";
 // All six currencies in the schema use 2 decimal places
 const formatMoney = (minor: bigint, currency: string) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency }).format(
@@ -63,6 +63,13 @@ export default async function InvoicesPage() {
           </table>
         </div>
       )}
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold text-text-primary">Invoices</h2>
+        <Link href="/dashboard/invoices/new"
+          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-text-inverse">
+          New invoice
+        </Link>
+      </div>
     </div>
   );
 }
