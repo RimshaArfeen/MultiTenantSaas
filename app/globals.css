@@ -118,15 +118,6 @@
   --font-mono: var(--font-work-sans), ui-monospace, monospace;
   --font-headline: var(--font-work-sans), ui-sans-serif, system-ui, sans-serif;
 
-  --font-size-headline-xl: clamp(2rem, 4vw, 3rem);
-  --font-size-headline-lg: clamp(1.5rem, 3vw, 2rem);
-  --font-size-headline: clamp(1.25rem, 2vw, 1.5rem);
-  --font-size-subheading: 1.125rem;
-  --font-size-body: 1rem;
-  --font-size-body-sm: 0.9375rem;
-  --font-size-ui: 0.875rem;
-  --font-size-caption: 0.8125rem;
-
   --line-height-headline: 1.2;
   --line-height-subheading: 1.35;
   --line-height-body: 1.6;
@@ -136,6 +127,50 @@
   --letter-spacing-tight: -0.02em;
   --letter-spacing-normal: 0;
   --letter-spacing-wide: 0.02em;
+}
+
+/* ---------------------------------------------------------------------------
+   Text size classes used by the components (Tailwind v4 custom utilities)
+   --------------------------------------------------------------------------- */
+
+@utility text-font-size-headline-xl {
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.2;
+}
+
+@utility text-font-size-headline-lg {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.2;
+}
+
+@utility text-font-size-headline {
+  font-size: clamp(1.25rem, 2vw, 1.5rem);
+  line-height: 1.2;
+}
+
+@utility text-font-size-subheading {
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+
+@utility text-font-size-body {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+@utility text-font-size-body-sm {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+@utility text-font-size-ui {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+@utility text-font-size-caption {
+  font-size: 0.8125rem;
+  line-height: 1.4;
 }
 
 /* ---------------------------------------------------------------------------

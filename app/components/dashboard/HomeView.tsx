@@ -1,4 +1,4 @@
-// app/dashboard/components/HomeView.tsx
+// app/components/dashboard/HomeView.tsx
 'use client';
 
 import { useState } from 'react';
@@ -18,7 +18,7 @@ interface MetricCard {
      title: string;
      value: string | number;
      change: number;
-     icon: any;
+     icon: React.ElementType;
      color: string;
 }
 
@@ -34,7 +34,6 @@ interface RecentActivity {
 export default function HomeView() {
      const [timeRange, setTimeRange] = useState('weekly');
      const { data: session } = useSession()
-     console.log("Session: ", session)
      // Metric Cards Data
      const metrics: MetricCard[] = [
           {
@@ -110,7 +109,7 @@ export default function HomeView() {
                               Welcome back, {session?.user?.name} 👋
                          </h2>
                          <p className="text-font-size-body text-text-muted mt-1">
-                              Here's what's happening with your business today
+                              Here&apos;s what&apos;s happening with your business today
                          </p>
                     </div>
                     <div className="flex items-center gap-3">

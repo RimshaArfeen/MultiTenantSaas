@@ -1,36 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Multi-Tenant SaaS
 
-## Getting Started
+Clients and invoices for many companies. All companies share one MongoDB database, and every record is filtered by `companyId`.
 
-First, run the development server:
+Stack: Next.js 16, Prisma 6, MongoDB, next-auth v4, Tailwind 4.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Setup
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. `cp .env.example .env` and fill in the values.
+2. `npm install`
+3. `npx prisma validate`
+4. `npx prisma db push` (read the data warning below first)
+5. `npx prisma db seed` (development only)
+6. `npm run dev`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Data warning
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+This schema is not compatible with records made by the old schema.
+For **test data only**, `npx prisma db push --force-reset` **deletes all data** and starts fresh.
+For real data, back up and migrate it before using the new schema.
 
-## Learn More
+## Checks before deploy
 
-To learn more about Next.js, take a look at the following resources:
+`npm run lint`, `npm run typecheck`, `npm run build`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Rules for new code
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Call `requireTenant()` before reading or writing company data.
+- Never take `companyId` from the browser.
+- Put `companyId` in every query on clients and invoices.
+- Stay on Prisma 6. Prisma 7 does not support MongoDB.

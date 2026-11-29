@@ -1,38 +1,10 @@
-// lib/auth.ts
+// app/lib/auth.ts
 import { NextAuthOptions, getServerSession } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
-import { PrismaAdapter } from "@auth/prisma-adapter";
+import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import { prisma } from "./prisma";
 import bcrypt from "bcryptjs";
-
-declare module "next-auth" {
-  interface User {
-    role?: string;
-    companyId?: string | null;
-    hasCompany?: boolean;
-  }
-
-  interface Session {
-    user: {
-      id: string;
-      email: string;
-      name: string;
-      role: string;
-      companyId: string | null;
-      hasCompany: boolean;
-    };
-  }
-}
-
-declare module "next-auth/jwt" {
-  interface JWT {
-    id?: string;
-    role?: string;
-    companyId?: string | null;
-    hasCompany?: boolean;
-  }
-}
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
@@ -52,9 +24,9 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Invalid credentials");
         }
 
+        // Emails are saved in lowercase, so search in lowercase too
         const user = await prisma.user.findUnique({
-          where: { email: credentials.email },
-          include: { company: true },
+          where: { email: credentials.email.trim().toLowerCase() },
         });
 
         if (!user || !user.password) {

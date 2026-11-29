@@ -1,9 +1,14 @@
-
-
+// app/layout.tsx
 import type { Metadata } from "next";
-import * as authModule from "./lib/auth";
-import "./globals.css";
+import { Work_Sans } from "next/font/google";
 import { SessionProviderWrapper } from "./components/providers/SessionProviderWrapper";
+import { getAuthSession } from "./lib/auth";
+import "./globals.css";
+
+const workSans = Work_Sans({
+  subsets: ["latin"],
+  variable: "--font-work-sans",
+});
 
 export const metadata: Metadata = {
   title: "Multi-Tenant SaaS",
@@ -15,20 +20,12 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Get session on the server
-  const authHandler = (authModule as {
-    auth?: () => Promise<unknown>;
-    default?: () => Promise<unknown>;
-  }).auth ?? (authModule as {
-    auth?: () => Promise<unknown>;
-    default?: () => Promise<unknown>;
-  }).default;
-  const session = (authHandler ? await authHandler() : null) as any;
+  // Read the real session on the server
+  const session = await getAuthSession();
 
   return (
-    <html lang="en">
+    <html lang="en" className={workSans.variable}>
       <body suppressHydrationWarning>
-        {/* We need to use a client component for SessionProvider */}
         <SessionProviderWrapper session={session}>
           {children}
         </SessionProviderWrapper>

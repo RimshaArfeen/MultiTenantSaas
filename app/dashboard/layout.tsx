@@ -1,7 +1,7 @@
 // app/dashboard/layout.tsx
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ElementType } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
@@ -11,7 +11,6 @@ import {
      HomeIcon,
      DocumentTextIcon,
      UserGroupIcon,
-     Cog6ToothIcon,
      BellIcon,
      MagnifyingGlassIcon,
      ChevronDownIcon,
@@ -27,8 +26,8 @@ import {
 interface NavItem {
      name: string;
      href: string;
-     icon: any;
-     iconActive: any;
+     icon: ElementType;
+     iconActive: ElementType;
      current: boolean;
 }
 
@@ -42,30 +41,13 @@ export default function DashboardLayout({
      const { data: session, status } = useSession();
      const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
      const [searchQuery, setSearchQuery] = useState('');
-     const [isClient, setIsClient] = useState(false);
 
-     // Set client-side flag
+     // If the session ends, go to the login page
      useEffect(() => {
-          setIsClient(true);
-     }, []);
-
-     // Handle session loading and redirect
-     useEffect(() => {
-          // Only run on client-side
-          if (!isClient) return;
-
-          // If session is loading, wait
-          if (status === 'loading') return;
-
-          // If no session, redirect to login
           if (status === 'unauthenticated') {
-               router.push('/signin');
-               return;
+               router.push('/auth?mode=signin');
           }
-
-          // Session is authenticated
-          console.log('Session loaded:', session);
-     }, [status, session, router, isClient]);
+     }, [status, router]);
 
      // Navigation items with active states
      const navigation: NavItem[] = [
@@ -122,7 +104,7 @@ export default function DashboardLayout({
 
      const handleLogout = async () => {
           await signOut({
-               callbackUrl: '/signin',
+               callbackUrl: '/auth?mode=signin',
                redirect: true
           });
      };
@@ -232,14 +214,14 @@ export default function DashboardLayout({
                                         <div className="text-font-size-caption text-text-muted px-3 py-2 font-medium tracking-wide uppercase">
                                              Quick Actions
                                         </div>
-                                        <button className="w-full flex items-center px-3 py-2.5 rounded-lg text-font-size-ui text-text-body hover:bg-bg-subtle transition-colors">
+                                        <Link href="/dashboard/invoices" className="w-full flex items-center px-3 py-2.5 rounded-lg text-font-size-ui text-text-body hover:bg-bg-subtle transition-colors">
                                              <PlusIcon className="mr-3 h-5 w-5 text-text-muted" />
-                                             New Invoice
-                                        </button>
-                                        <button className="w-full flex items-center px-3 py-2.5 rounded-lg text-font-size-ui text-text-body hover:bg-bg-subtle transition-colors">
+                                             View Invoices
+                                        </Link>
+                                        <Link href="/dashboard/clients" className="w-full flex items-center px-3 py-2.5 rounded-lg text-font-size-ui text-text-body hover:bg-bg-subtle transition-colors">
                                              <UserGroupIcon className="mr-3 h-5 w-5 text-text-muted" />
-                                             Add Client
-                                        </button>
+                                             View Clients
+                                        </Link>
                                    </div>
                               </nav>
                          </div>
@@ -266,14 +248,7 @@ export default function DashboardLayout({
                                    </button>
                               </div>
 
-                              <div className="flex items-center justify-between pt-2 border-t border-border-subtle">
-                                   <Link
-                                        href="/dashboard/settings"
-                                        className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-bg-card transition-colors text-font-size-ui text-text-muted"
-                                   >
-                                        <Cog6ToothIcon className="h-4 w-4" />
-                                        Settings
-                                   </Link>
+                              <div className="flex items-center justify-end pt-2 border-t border-border-subtle">
                                    <button
                                         onClick={handleLogout}
                                         className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-bg-card transition-colors text-font-size-ui text-text-muted hover:text-red-600"

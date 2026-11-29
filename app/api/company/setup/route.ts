@@ -1,115 +1,49 @@
 // app/api/company/setup/route.ts
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "../../../lib/auth";
-import prisma from "../../../lib/prisma";
-import type { Prisma } from "@prisma/client";
- 
-export async function POST(req: NextRequest) {
+import { Currency } from "@prisma/client";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getAuthSession } from "@/app/lib/auth";
+import { toNameKey } from "@/app/lib/company";
+import { prisma } from "@/app/lib/prisma";
+import { AppError, apiError } from "@/app/lib/tenant";
+
+const setupSchema = z.object({
+  name: z.string().trim().min(2, "Company name is too short").max(80),
+  currency: z.enum(Currency),
+  country: z.string().trim().max(60).optional(),
+});
+
+export async function POST(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    // requireTenant() is not used here: this user has no company yet
+    const session = await getAuthSession();
+    const userId = session?.user?.id;
+    if (!userId) throw new AppError(401, "Please sign in");
 
-    const { name, currency, country, logo } = await req.json();
+    const data = setupSchema.parse(await req.json());
 
-    // Validate input
-    if (!name || !currency) {
-      return NextResponse.json(
-        { error: "Company name and currency are required" },
-        { status: 400 }
-      );
-    }
-
-    // Get the user with their current company
-    const user = await prisma.user.findUnique({
-      where: { email: session.user.email },
-      include: { company: true },
-    });
-
-    if (!user) {
-      return NextResponse.json(
-        { error: "User not found" },
-        { status: 404 }
-      );
-    }
-
-    // If user already has a company, return success
-    if (user.companyId && user.company) {
-      return NextResponse.json({
-        success: true,
-        company: user.company,
-        message: "Company already exists",
+    await prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { companyId: true },
       });
-    }
+      if (!user) throw new AppError(404, "User not found");
+      if (user.companyId) return; // already set up
 
-    // Check if company name already exists (case insensitive check)
-    const existingCompany = await prisma.company.findFirst({
-      where: {
-        name: {
-          equals: name,
-          mode: 'insensitive', // Case insensitive search
-        },
-      },
-    });
-
-    if (existingCompany) {
-      // If company exists but user doesn't have it, we could connect the user to it
-      // or show an error. Let's show an error for now.
-      return NextResponse.json(
-        { error: "A company with this name already exists. Please choose a different name." },
-        { status: 400 }
-      );
-    }
-
-    // Create the company with a transaction to ensure consistency
-    const result = await prisma.$transaction(async (tx) => {
-      // Create the company
       const company = await tx.company.create({
-        data: {
-          name,
-          currency: currency as any,
-          country: country || null,
-          logo: logo || null,
-          settings: {
-            create: {}, // Create default settings
-          },
-        },
-        include: {
-          settings: true,
-        },
+        data: { ...data, nameKey: toNameKey(data.name), settings: { create: {} } },
       });
 
-      // Update user with company ID and role
-      const updatedUser = await tx.user.update({
-        where: { id: user.id },
-        data: {
-          role: "OWNER",
-          companyId: company.id,
-        },
-        include: {
-          company: true,
-        },
+      await tx.user.update({
+        where: { id: userId },
+        data: { companyId: company.id, role: "OWNER" },
+        select: { id: true },
       });
-
-      return { company, user: updatedUser };
     });
 
-    return NextResponse.json({
-      success: true,
-      company: result.company,
-      user: result.user,
-    });
+    // Send back no user data (so no password hash can leak)
+    return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Company setup error:", error);
-    return NextResponse.json(
-      { error: "Failed to setup company" },
-      { status: 500 }
-    );
+    return apiError(error);
   }
 }
